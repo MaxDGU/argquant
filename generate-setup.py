@@ -32,8 +32,8 @@ def generate_combinations_dataframe(N, M):
     return df
 
 # Example usage
-N = 5   # number of students
-M = 12  # number of questions
+N = 2   # number of students
+M = 3  # number of questions
 df = generate_combinations_dataframe(N, M)
 df.head(10)  # Display the first 10 rows for brevity
 
@@ -98,48 +98,28 @@ def add_binomial_probabilities(df, total_flips, theta):
     df['state_prob_theta_'+str(theta)] = x_columns.apply(calculate_probability, axis=1)
     return df
 
-
-#######################################################################
-## create data frame
 #######################################################################
 
-# Example usage
-N = 5
-M = 12
-theta = 0.85
-theta2 = 0.15
-
-# Generate the combinations DataFrame
-df_combinations = generate_combinations_dataframe(N, M)
-
-# Add binomial probabilities
-df_with_probabilities = add_binomial_probabilities(df_combinations, M, theta)
-df_with_probabilities = add_binomial_probabilities(df_with_probabilities, M, theta2)
-df_with_probabilities.head(10)  # Display the first 10 rows for brevity
-
-#######################################################################
-## define semantics
-#######################################################################
-
+## define semantics, quantifiers and predicates
 semantics = {
     'all'  : lambda x, N : int(x == N),
     'some' : lambda x, N : int(x >= 1),
     'none' : lambda x, N : int(x == 0),
     'most' : lambda x, N : int(x > N/2)
 }
-
 quantifiers = list(semantics.keys())
 predicates  = ["right", "wrong"]
 
+#######################################################################
+
 def get_truth_value(S, sentence, M):
     """
-    Compute truth values for a situation S, and a sentence.
+    Compute truth values for a situation S, a sentence, and a
+    maximum number M of successes.
 
     Parameters:
     S (list of integers): Number of successes for each unit.
     sentence (str): Sentence in the form "most|some|right".
-    q_inner (str): Inner quantifier.
-    predicate (str): predicate ('right' or 'wrong').
     M (int): Maximum possible number of successes (number of flips).
 
     Returns:
@@ -153,14 +133,11 @@ def get_truth_value(S, sentence, M):
 
 # Example usage
 S = [0,1,3,2,2]
-S = [3,3,3,3,3]
-sentence = "all|all|right"
+S = [1,0,0,3,2]
+sentence = "most|all|wrong"
 M = 3
-
 get_truth_value(S, sentence, M)
 
-#######################################################################
-## add semantics for all messages
 #######################################################################
 
 def add_semantics(df, M):
@@ -171,7 +148,7 @@ def add_semantics(df, M):
 
     Parameters:
     df (pd.DataFrame): Input DataFrame.
-    M (integer): Number of "questions".
+    M (integer): Maximum number of successes.
 
     Returns:
     pd.DataFrame: The updated DataFrame.
@@ -183,26 +160,48 @@ def add_semantics(df, M):
     # Add new columns
     for sentence in all_sentences:
         column_name = '|'.join(sentence)
-        df[column_name] = x_columns.apply(lambda row: get_truth_value(row.tolist(), column_name, N), axis=1)
+        df[column_name] = x_columns.apply(lambda row: get_truth_value(row.tolist(), column_name, M), axis=1)
 
     return df
 
-# Add custom columns
-df = add_semantics(df_with_probabilities, M)
 
 #######################################################################
-## add situation types
-## (= partition of states based on truth-values assigned to messages)
+## create look up for situations, priors and semantics
 #######################################################################
 
-# Filter columns that contain '|'
-relevant_columns = [col for col in df.columns if '|' in col]
-# Group by these columns and assign a unique identifier to each group
-group_ids = df.groupby(relevant_columns).ngroup()
-# Add a new column with these unique identifiers
-df['situation_type'] = group_ids
+# TODO: add column(s) for N and M information
+
+def create_lookup_situations_priors_semantics(N=5, M=10):
+
+    # Generate all situation
+    df_combinations = generate_combinations_dataframe(N, M)
+
+    # Add columns with binomial probabilities
+    df_with_probabilities = add_binomial_probabilities(df_combinations, M, 0.1)
+    df_with_probabilities = add_binomial_probabilities(df_with_probabilities, M, 0.2)
+    df_with_probabilities = add_binomial_probabilities(df_with_probabilities, M, 0.3)
+    df_with_probabilities = add_binomial_probabilities(df_with_probabilities, M, 0.4)
+    df_with_probabilities = add_binomial_probabilities(df_with_probabilities, M, 0.5)
+    df_with_probabilities = add_binomial_probabilities(df_with_probabilities, M, 0.6)
+    df_with_probabilities = add_binomial_probabilities(df_with_probabilities, M, 0.7)
+    df_with_probabilities = add_binomial_probabilities(df_with_probabilities, M, 0.8)
+    df_with_probabilities = add_binomial_probabilities(df_with_probabilities, M, 0.9)
+
+    # Add columns with semantics
+    df = add_semantics(df_with_probabilities, M)
+
+    # Add situation types
+    relevant_columns = [col for col in df.columns if '|' in col]
+    group_ids = df.groupby(relevant_columns).ngroup()
+    df['situation_type'] = group_ids
+
+    return(df)
+
+lu_sps = create_lookup_situations_priors_semantics(5, 10)
 
 #######################################################################
+## create lookup for informativity and arg-strenght
+##
 ## calculate informativity of each message
 ##
 ## NB: informativity of a message/utterance can be calculated from
@@ -218,42 +217,55 @@ df['situation_type'] = group_ids
 ##    2. state priors
 ## Assume here: QUD = which of all atomic states are we in?
 ##    + flat priors on these
-#######################################################################
-
-# Filter columns containing '|'
-filtered_columns = df.filter(regex='\|')
-# Compute sums
-sums = filtered_columns.sum()
-
-# Create a new DataFrame
-infoArg_lookUp = pd.DataFrame({
-    'sentence': sums.index,
-    'informativity': - np.log(sums.values)
-})
-
-#######################################################################
-## add argumentative strength for each message / utterance
 ##
-## NB: arg-strength of utterance is "weight of evidence" for pair of
-##     competing hypothesis Theta1, Theta2, which are Bernoulli rates:
+##
+## calculate argumentative strength for each message / utterance
+##   as "weight of evidence" for pair of competing hypothesis Theta1,
+##   Theta2, which are Bernoulli rates:
 ##
 ##     ArgStr(u) = log[ P(u is true | Theta1) / P(u is true | Theta2) ]
 ##
 ##     where P(u is true | Theta) = \sum_{t} S(t,u) P(t | Theta)
 #######################################################################
 
-prob_true_H0 = (filtered_columns.mul(df['state_prob_theta_0.85'], axis=0)).sum().values
-prob_true_H1 = (filtered_columns.mul(df['state_prob_theta_0.15'], axis=0)).sum().values
+# testing function
+def get_argStr_message(sentence, pro = 0.8, con = 0.2):
+    state_probs_pro = lu_sps['state_prob_theta_' + str(pro)].values
+    state_probs_con = lu_sps['state_prob_theta_' + str(con)].values
+    TVs = lu_sps[sentence].values
+    argStr = np.log(np.sum(state_probs_pro * TVs)) - np.log(np.sum(state_probs_con * TVs))
+    return(argStr)
 
-infoArg_lookUp['argStr_for_0.85'] = np.log(prob_true_H0) - np.log(prob_true_H1)
+    get_argStr_message("all|all|right", pro = 0.8, con = 0.2)
 
-print(infoArg_lookUp)
 
-filtered_columns.mul(df['state_prob_theta_0.15'], axis=0)
+def create_lookup_infArg(lu_sps):
+
+    # Compute informativity
+    # TODO: update; currently based on flat prior over observations;
+    #       not what's in the write-up
+    filtered_columns = lu_sps.filter(regex='\|')
+    informativity = filtered_columns.sum() / len(lu_sps)
+
+    # Add informativity
+    infoArg_lookUp = pd.DataFrame({
+        'sentence': informativity.index,
+        'informativity': - np.log(informativity.values)
+    })
+
+    # Add argStr
+    prob_true_H0 = (filtered_columns.mul(lu_sps['state_prob_theta_0.8'], axis=0)).sum().values
+    prob_true_H1 = (filtered_columns.mul(lu_sps['state_prob_theta_0.2'], axis=0)).sum().values
+
+    infoArg_lookUp['argStr_for_0.8'] = np.log(prob_true_H0) - np.log(prob_true_H1)
+
+    return(infoArg_lookUp)
+
+lu_ia = create_lookup_infArg(lu_sps)
 
 #######################################################################
 ## store look-up tables
 #######################################################################
 
-df.to_csv('~/Desktop/RSArgNet-statePrior-lookup.csv', index=False)
-df.to_csv('~/Desktop/RSArgNet-infor-argSrt-lookup.csv', index=False)
+lu_sps.to_csv('~/Desktop/RSArgNet-statePrior-lookup.csv', index=False)
+lu_ia.to_csv('~/Desktop/RSArgNet-infor-argSrt-lookup.csv', index=False)
