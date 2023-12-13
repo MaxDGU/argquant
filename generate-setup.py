@@ -177,6 +177,7 @@ def create_lookup_situations_priors_semantics(N=5, M=10):
     df_combinations = generate_combinations_dataframe(N, M)
 
     # Add columns with binomial probabilities
+    # TODO: refactor for other sets of rate parameters
     df_with_probabilities = add_binomial_probabilities(df_combinations, M, 0.1)
     df_with_probabilities = add_binomial_probabilities(df_with_probabilities, M, 0.2)
     df_with_probabilities = add_binomial_probabilities(df_with_probabilities, M, 0.3)
@@ -228,6 +229,9 @@ lu_sps = create_lookup_situations_priors_semantics(5, 10)
 ##     where P(u is true | Theta) = \sum_{t} S(t,u) P(t | Theta)
 #######################################################################
 
+# add mean situation probability (assuming flat prior over rates)
+
+
 # testing function
 def get_argStr_message(sentence, pro = 0.8, con = 0.2):
     state_probs_pro = lu_sps['state_prob_theta_' + str(pro)].values
@@ -242,21 +246,24 @@ def get_argStr_message(sentence, pro = 0.8, con = 0.2):
 def create_lookup_infArg(lu_sps):
 
     # Compute informativity
-    # TODO: update; currently based on flat prior over observations;
-    #       not what's in the write-up
+    ### informativity based on flat prior over situations
     filtered_columns = lu_sps.filter(regex='\|')
     informativity = filtered_columns.sum() / len(lu_sps)
+    ### informativity based on flat prior over rates / world states
+    situation_priors = [col for col in lu_sps if col.startswith("state_prob_theta_")]
+    mean_situation_prior = lu_sps[situation_priors].mean(axis=1)
+    informativity_meanRatePrior = (filtered_columns.mul(mean_situation_prior, axis=0)).sum().values
 
     # Add informativity
     infoArg_lookUp = pd.DataFrame({
         'sentence': informativity.index,
-        'informativity': - np.log(informativity.values)
+        'informativity': - np.log(informativity.values),
+        'informativity_meanRatePrior': -np.log(informativity_meanRatePrior)
     })
 
-    # Add argStr
+    # Compute and add argStr
     prob_true_H0 = (filtered_columns.mul(lu_sps['state_prob_theta_0.8'], axis=0)).sum().values
     prob_true_H1 = (filtered_columns.mul(lu_sps['state_prob_theta_0.2'], axis=0)).sum().values
-
     infoArg_lookUp['argStr_for_0.8'] = np.log(prob_true_H0) - np.log(prob_true_H1)
 
     return(infoArg_lookUp)
