@@ -171,22 +171,20 @@ def add_semantics(df, M):
 
 # TODO: add column(s) for N and M information
 
+rate_grid = [x/10 for x in range(1,10)]
+# ground-truth prior over rates (here: just flat; but explicated for generalizability)
+rate_prior = np.array([1/len(rate_grid) for r in rate_grid])
+
 def create_lookup_situations_priors_semantics(N=5, M=10):
 
     # Generate all situation
     df_combinations = generate_combinations_dataframe(N, M)
 
-    # Add columns with binomial probabilities
-    # TODO: refactor for other sets of rate parameters
-    df_with_probabilities = add_binomial_probabilities(df_combinations, M, 0.1)
-    df_with_probabilities = add_binomial_probabilities(df_with_probabilities, M, 0.2)
-    df_with_probabilities = add_binomial_probabilities(df_with_probabilities, M, 0.3)
-    df_with_probabilities = add_binomial_probabilities(df_with_probabilities, M, 0.4)
-    df_with_probabilities = add_binomial_probabilities(df_with_probabilities, M, 0.5)
-    df_with_probabilities = add_binomial_probabilities(df_with_probabilities, M, 0.6)
-    df_with_probabilities = add_binomial_probabilities(df_with_probabilities, M, 0.7)
-    df_with_probabilities = add_binomial_probabilities(df_with_probabilities, M, 0.8)
-    df_with_probabilities = add_binomial_probabilities(df_with_probabilities, M, 0.9)
+    for i,r in enumerate(rate_grid):
+        if i==0:
+            df_with_probabilities = add_binomial_probabilities(df_combinations, M, r)
+        else:
+            df_with_probabilities = add_binomial_probabilities(df_with_probabilities, M, r)
 
     # Add columns with semantics
     df = add_semantics(df_with_probabilities, M)
@@ -232,7 +230,7 @@ lu_sps = create_lookup_situations_priors_semantics(5, 10)
 # add mean situation probability (assuming flat prior over rates)
 
 
-# testing function
+# testing function (for Good/Merin argStr)
 def get_argStr_message(sentence, pro = 0.8, con = 0.2):
     state_probs_pro = lu_sps['state_prob_theta_' + str(pro)].values
     state_probs_con = lu_sps['state_prob_theta_' + str(con)].values
@@ -240,7 +238,7 @@ def get_argStr_message(sentence, pro = 0.8, con = 0.2):
     argStr = np.log(np.sum(state_probs_pro * TVs)) - np.log(np.sum(state_probs_con * TVs))
     return(argStr)
 
-    get_argStr_message("all|all|right", pro = 0.8, con = 0.2)
+get_argStr_message("all|all|right", pro = 0.8, con = 0.2)
 
 
 def create_lookup_infArg(lu_sps):
@@ -261,14 +259,39 @@ def create_lookup_infArg(lu_sps):
         'informativity_meanRatePrior': -np.log(informativity_meanRatePrior)
     })
 
-    # Compute and add argStr
+    # Compute and add argStr (as log-likelihood ratio (Good/Merin))
     prob_true_H0 = (filtered_columns.mul(lu_sps['state_prob_theta_0.8'], axis=0)).sum().values
     prob_true_H1 = (filtered_columns.mul(lu_sps['state_prob_theta_0.2'], axis=0)).sum().values
     infoArg_lookUp['argStr_for_0.8'] = np.log(prob_true_H0) - np.log(prob_true_H1)
 
+    # Compute and add argStr (as expected rate)
+    # semantic matrix: situation X utterance Boolean matrix of truth values
+    semantic_matrix = lu_sps[[col for col in lu_sps.columns if "|" in col]].values
+    # situation_prior_matrix: rate X situation row-stochastic matrix of situation probabilities (for each rate)
+    situation_prior_matrix = np.transpose(lu_sps[[col for col in lu_sps.columns if "state_prob_theta_" in col]].values)
+    # utterance_rate_matrix: utterance X rate row-stochastic matrix (posterior P(r | u is true))
+    utterance_rate_matrix = np.transpose(np.dot(situation_prior_matrix * rate_prior[:, np.newaxis], semantic_matrix))
+    row_sums = utterance_rate_matrix.sum(axis=1)[:, np.newaxis]
+    utterance_rate_matrix /= row_sums
+    # argStr as expected rate parameter for each utterance
+    rate_grid_np = np.array(rate_grid)
+    argStrExpRate = np.sum(utterance_rate_matrix * rate_grid_np, axis = 1)
+    infoArg_lookUp['argStr_expRate'] = argStrExpRate
+
     return(infoArg_lookUp)
 
 lu_ia = create_lookup_infArg(lu_sps)
+
+# compare ArgStr values:
+import matplotlib.pyplot as plt
+plt.scatter(lu_ia['argStr_for_0.8'], lu_ia['argStr_expRate'])
+# for i in range(len(lu_ia)):
+#     plt.text(lu_ia['argStr_for_0.8'][i],
+#              lu_ia['argStr_expRate'][i],
+#              lu_ia['sentence'][i],
+#              fontsize=9)
+plt.show()
+
 
 #######################################################################
 ## store look-up tables
