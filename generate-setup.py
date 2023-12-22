@@ -297,5 +297,5 @@ plt.show()
 ## store look-up tables
 #######################################################################
 
-lu_sps.to_csv('~/Desktop/RSArgNet-statePrior-lookup.csv', index=False)
-lu_ia.to_csv('~/Desktop/RSArgNet-infor-argSrt-lookup.csv', index=False)
+lu_sps.to_csv('RSArgNet-statePrior-lookup.csv', index=False)
+lu_ia.to_csv('RSArgNet-infor-argSrt-lookup.csv', index=False)
