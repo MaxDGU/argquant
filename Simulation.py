@@ -52,15 +52,15 @@ class Simulation:
         #ground truth = 0.8
         edges = list(self.network.edges)
         random.shuffle(edges)
-        for edge in edges:
-            speaker_idx, listener_idx = random.sample(edge, 2)
-            speaker = self.agents[speaker_idx]
-            listener = self.agents[listener_idx]
-            state = np.random.choice(observations, p =setup['state_prob_theta_0.8'].values) #this line sets the GT
-            utterance = speaker.Speaker(state)
-            #print(f'in state {state}, agent {speaker.agent_id} of type {speaker.speaker_type} said: {utterance}')
+        edge = edges[0]
+        speaker_idx, listener_idx = random.sample(edge, 2)
+        speaker = self.agents[speaker_idx]
+        listener = self.agents[listener_idx]
+        state = np.random.choice(observations, p =setup['state_prob_theta_0.8'].values) #this line sets the GT
+        utterance = speaker.Speaker(state)
+        #print(f'in state {state}, agent {speaker.agent_id} of type {speaker.speaker_type} said: {utterance}')
 
-            listener.update_belief_after_utterance(utterance)
+        listener.update_belief_after_utterance(utterance)
 
 
     def visualize_beliefs(self):
