@@ -78,7 +78,7 @@ class Simulation:
         for agent_idx, agent in enumerate(self.agents):
             belief = agent.get_belief()
             belief_rate = np.round(np.sum(belief, axis =0),4) #ensure this is being summed the right way
-            axes[agent_idx].bar(range(len(belief_rate)), belief_rate)
+            axes[agent_idx].bar(range(1, len(belief_rate)+1), belief_rate)
             axes[agent_idx].set_xlabel('World States')
             axes[agent_idx].set_title(f'Agent {agent_idx} of LT {agent.listener_type}')
             axes[agent_idx].set_ylim(0, 1)  # Assuming beliefs are probabilities
