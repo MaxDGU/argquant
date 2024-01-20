@@ -136,16 +136,16 @@ def get_truth_value(S, sentence, M):
     else:
         q_outer, predicate = sentence.split("|")
         S = S if predicate == "right" else [M - s for s in S]
-        TV_outer = [semantics[q_outer](s,M) for s in S]
+        TV_outer = [semantics[q_outer](s,M) for s in S][0]
 
     return(TV_outer)
 
 # Example usage
 sentence = "most|all|wrong"
-get_truth_value(S = [1,0,0,3,2], sentence, 3)
+get_truth_value([1,0,0,3,2], sentence, 3)
 
-sentence = "some|wrong"
-get_truth_value([10], sentence, 10)
+sentence = "most|wrong"
+get_truth_value([4], sentence, 10)
 
 #######################################################################
 
@@ -207,7 +207,7 @@ def create_lookup_situations_priors_semantics(N, M, all_sentences):
 all_sentences_cmplx = itertools.product(quantifiers, quantifiers, predicates)
 lu_sps_cmplx = create_lookup_situations_priors_semantics(5, 10, all_sentences_cmplx)
 
-all_sentences_smpl = itertools.product(quantifiers, ["true"], predicates)
+all_sentences_smpl = itertools.product(quantifiers, predicates)
 lu_sps_smple = create_lookup_situations_priors_semantics(1, 10, all_sentences_smpl)
 
 simple_sentence = list(all_sentences_smpl)
@@ -296,7 +296,8 @@ def create_lookup_infArg(lu_sps):
 
     return(infoArg_lookUp)
 
-lu_ia = create_lookup_infArg(lu_sps)
+lu_ia_cmplx = create_lookup_infArg(lu_sps_cmplx)
+lu_ia_smple = create_lookup_infArg(lu_sps_smple)
 
 # compare ArgStr values:
 import matplotlib.pyplot as plt
@@ -313,5 +314,8 @@ plt.show()
 ## store look-up tables
 #######################################################################
 
-lu_sps.to_csv('RSArgNet-statePrior-lookup.csv', index=False)
-lu_ia.to_csv('RSArgNet-infor-argSrt-lookup.csv', index=False)
+lu_sps_cmplx.to_csv('RSArgNet-statePrior-lookup.csv', index=False)
+lu_ia_cmplx.to_csv('RSArgNet-infor-argSrt-lookup.csv', index=False)
+
+lu_sps_smple.to_csv('RSArgNet-statePrior-lookup_smpl.csv', index=False)
+lu_ia_smple.to_csv('RSArgNet-infor-argSrt-lookup_smpl.csv', index=False)
