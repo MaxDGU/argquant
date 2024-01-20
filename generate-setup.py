@@ -107,7 +107,7 @@ semantics = {
     'none' : lambda x, N : int(x == 0),
     'most' : lambda x, N : int(x > N/2)
 }
-quantifiers = list(semantics.keys())
+quantifiers = ['all', 'some', 'none', 'most']
 predicates  = ["right", "wrong"]
 
 #######################################################################
@@ -116,6 +116,8 @@ def get_truth_value(S, sentence, M):
     """
     Compute truth values for a situation S, a sentence, and a
     maximum number M of successes.
+    Assumes that sentences are complex (e.g., "all|most|right") or
+    simple (e.g., "most|wrong").
 
     Parameters:
     S (list of integers): Number of successes for each unit.
@@ -125,22 +127,29 @@ def get_truth_value(S, sentence, M):
     Returns:
     TV_outer: Truth value of the sentence.
     """
-    q_outer, q_inner, predicate = sentence.split("|")
-    S = S if predicate == "right" else [M - s for s in S]
-    TV_inner = [semantics[q_inner](s,M) for s in S]
-    TV_outer = semantics[q_outer](sum(TV_inner), len(TV_inner))
+
+    if (len(sentence.split("|")) == 3) :
+        q_outer, q_inner, predicate = sentence.split("|")
+        S = S if predicate == "right" else [M - s for s in S]
+        TV_inner = [semantics[q_inner](s,M) for s in S]
+        TV_outer = semantics[q_outer](sum(TV_inner), len(TV_inner))
+    else:
+        q_outer, predicate = sentence.split("|")
+        S = S if predicate == "right" else [M - s for s in S]
+        TV_outer = [semantics[q_outer](s,M) for s in S]
+
     return(TV_outer)
 
 # Example usage
-S = [0,1,3,2,2]
-S = [1,0,0,3,2]
 sentence = "most|all|wrong"
-M = 3
-get_truth_value(S, sentence, M)
+get_truth_value(S = [1,0,0,3,2], sentence, 3)
+
+sentence = "some|wrong"
+get_truth_value([10], sentence, 10)
 
 #######################################################################
 
-def add_semantics(df, M):
+def add_semantics(df, M, all_sentences):
     """
     Add columns to the DataFrame for each element in the Cartesian product
     of quantifiers X quantifiers X predicates.
@@ -153,8 +162,6 @@ def add_semantics(df, M):
     Returns:
     pd.DataFrame: The updated DataFrame.
     """
-    # Cartesian product of the sets
-    all_sentences = itertools.product(quantifiers, quantifiers, predicates)
     x_columns = df.filter(like='x_')
 
     # Add new columns
@@ -175,7 +182,7 @@ rate_grid = [x/10 for x in range(1,10)]
 # ground-truth prior over rates (here: just flat; but explicated for generalizability)
 rate_prior = np.array([1/len(rate_grid) for r in rate_grid])
 
-def create_lookup_situations_priors_semantics(N=5, M=10):
+def create_lookup_situations_priors_semantics(N, M, all_sentences):
 
     # Generate all situation
     df_combinations = generate_combinations_dataframe(N, M)
@@ -187,7 +194,7 @@ def create_lookup_situations_priors_semantics(N=5, M=10):
             df_with_probabilities = add_binomial_probabilities(df_with_probabilities, M, r)
 
     # Add columns with semantics
-    df = add_semantics(df_with_probabilities, M)
+    df = add_semantics(df_with_probabilities, M, all_sentences)
 
     # Add situation types
     relevant_columns = [col for col in df.columns if '|' in col]
@@ -196,7 +203,16 @@ def create_lookup_situations_priors_semantics(N=5, M=10):
 
     return(df)
 
-lu_sps = create_lookup_situations_priors_semantics(5, 10)
+# Cartesian product of the set of outer, inner quantifiers, and predicates
+all_sentences_cmplx = itertools.product(quantifiers, quantifiers, predicates)
+lu_sps_cmplx = create_lookup_situations_priors_semantics(5, 10, all_sentences_cmplx)
+
+all_sentences_smpl = itertools.product(quantifiers, ["true"], predicates)
+lu_sps_smple = create_lookup_situations_priors_semantics(1, 10, all_sentences_smpl)
+
+simple_sentence = list(all_sentences_smpl)
+for s in simple_sentence:
+    print(s)
 
 #######################################################################
 ## create lookup for informativity and arg-strenght
