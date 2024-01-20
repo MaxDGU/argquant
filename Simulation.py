@@ -17,6 +17,9 @@ import random
 import pandas as pd
 import matplotlib.pyplot as plt
 import networkx as nx
+import seaborn as sns
+sns.set_theme(style="whitegrid")
+
 
 class Simulation:
     def __init__(self, num_agents, num_rounds, p_listener, p_speaker):
@@ -81,9 +84,6 @@ class Simulation:
         return errors
 
     def visualize_beliefs(self):
-        #TO-DO
-        #make this into an error plot - %argumentative -> %error from ground truth 
-
         # Determine the number of rows and columns for the subplot grid
         num_columns = min(self.num_agents, 4)
         num_rows = self.num_agents // num_columns + (self.num_agents % num_columns > 0)
@@ -105,49 +105,82 @@ class Simulation:
         # Hide any unused subplots
         for idx in range(self.num_agents, len(axes)):
             fig.delaxes(axes[idx])
-
         plt.tight_layout()
         plt.show()
     
 
-#ratios of speakers/listeners to test
-#15 types of speaker ratios
-test_suite_speakers = [[1, 0, 0],[.9, .05, .05], [.8, .1, .1],[.7, .15, .15], [.6, .2, .2], [.5, .25, .25], [.4, .3, .3], [.3, .35, .35], [.2, .4, .4], [.1, .45, .45], [0, .5, .5], [0, .25, .75], [0, 0, 1], [0, .75, .25], [0, 1, 0]]
-#10 types of listener ratios, can add more
-test_suite_listeners = [[round(i,1), round(1-i,1)] for i in np.linspace(0, 1, num=10)] 
+#15 speaker ratios
+test_suite_speakers = [[1, 0, 0],[.9, .05, .05], [.8, .1, .1],[.7, .15, .15], [.6, .2, .2], [.5, .25, .25], [.4, .3, .3], [.3, .35, .35], [.2, .4, .4], [.1, .45, .45], [0, .5, .5]]
+#speaker ratios 'collapsed' into %arg for plot
+x_labels = [x[1] + x[2] for x in test_suite_speakers]
+#10 listener ratios
+test_suite_listeners = [[round(1-i,1), round(i,1)] for i in np.linspace(0, 1, num=11)] 
+percent_vigilant = [x[1] for x in test_suite_listeners]
 
-#streamlined simulation of error plotting: averaging error on every ratio over n trials
-mean_errors_to_plot = []
-trials = 5 #increase n if running parallel on server
-for p_s in test_suite_speakers:
-    mean_error = 0
-    for _ in range(trials):
-        s = Simulation(20, 1000, [.5,.5], p_s) #keeping listener ratio the same, iterate over speaker ratios
-        s.run_simulation()
-        mean_error += s.get_sum_errors()
-    mean_error /= trials
-    mean_errors_to_plot.append(mean_error) #may need to reverse this list if we want an ascending error plot..
+#MAIN SIMULATION
+#TO-DO: NEST the listener ratio testing within this loop and add speaker-ratio as different hue lines in Seaborn
 
-plt.plot(mean_errors_to_plot)
+mean_errors_to_plot = pd.DataFrame(columns = percent_vigilant, index = x_labels) #columns = L_V, rows = S_A
+trials = 50 
+
+for p_l in test_suite_listeners: #11, columns
+    mean_errors = []
+    for p_s in test_suite_speakers: #15, rows
+        mean_error = 0
+        for _ in range(trials):
+            s = Simulation(20, 1000, p_l, p_s) #keeping listener ratio the same, iterate over speaker ratios
+            s.run_simulation()
+            mean_error += s.get_sum_errors()
+        mean_error /= trials
+        mean_errors.append(mean_error)
+
+    mean_errors_to_plot[p_l[1]] = mean_errors
 
 
-#same for listener ratios
-mean_errors_to_plot = []
-trials = 5 #increase n if running parallel on server
+
+'''
+#listener testing
+#TO-DO: add axis labels, titles, ticks w labels etc to graphs 
+l_mean_errors_to_plot = []
+trials = 50 #increase n if running parallel on server
 for p_l in test_suite_listeners:
     mean_error = 0
     for _ in range(trials):
-        s = Simulation(20, 1000, p_l, [.333, .333, .333]) #keeping listener ratio the same, iterate over speaker ratios
+        s = Simulation(20, 1000, p_l, [1/3, 1/3, 1/3]) #keeping listener ratio the same, iterate over speaker ratios
         s.run_simulation()
         mean_error += s.get_sum_errors()
     mean_error /= trials
-    mean_errors_to_plot.append(mean_error) #may need to reverse this list if we want an ascending error plot..
+    l_mean_errors_to_plot.append(mean_error) #may need to reverse this list if we want an ascending error plot..
+
+plt.plot(l_mean_errors_to_plot)
+plt.xticks(range(10), labels = [f'{100*x[1]}%' for x in test_suite_listeners], rotation ='vertical') 
+plt.xlabel('% Vigilance of Listeners')
+plt.ylabel('Error from Ground Truth')
+plt.title('Network Simulation')
+plt.show()
+'''
+
+#3rd set of tests: varying network structure to place vigilant listeners/arg speakers in a crafted way on the network
+#initial ideas: systematically increase degree connectivity of vigilant listeners, arg speakers and observe error rate 
 
 
-'''
-s1 = Simulation(10, 500)
-s1.run_simulation()
-print('total error: ', s1.get_sum_errors())
-#s1.visualize_beliefs()
-s1.draw_network()
-'''
+
+#PLOTTING
+def plot_beliefs(df):
+    sns.set_style("whitegrid")
+    plt.figure(figsize=(10, 6))
+    palette = sns.light_palette("navy", n_colors=len(df.columns))
+
+    # each listener ratio is a separate line on the plot
+    for i, column in enumerate(df.columns):
+        sns.lineplot(x=df.index, y=df[column], label=column, color=palette[i])
+
+    plt.xlabel('Argumentative Speaker Ratio')
+    plt.ylabel('Mean Error')
+    plt.title('Belief Error by Increasing Speaker Argumentativity and Listener Vigilance')
+    plt.legend(title='Listener Vigilance', loc='center left', bbox_to_anchor=(1, 0.5), frameon=False)
+
+    plt.tight_layout(rect=[0, 0, 0.85, 1])  # Adjust the layout to make space for the legend
+    plt.show()
+
+plot_beliefs(mean_errors_to_plot)
