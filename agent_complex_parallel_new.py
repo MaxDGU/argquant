@@ -13,10 +13,10 @@ import networkx as nx
 import seaborn as sns
 sns.set_theme(style="whitegrid")
 
-#simple baseline 
+#complex baseline 
 setup = pd.read_csv('RSArgNet-statePrior-lookup.csv')
 
-#simple arginfo
+#complex arginfo - expected rate version
 sentence_arginfo = pd.read_csv('_RSArgNet-info-argSrt-lookup.csv')
 sentence_info = sentence_arginfo.set_index('sentence')[['informativity', 'argStr_expRate']]
 
@@ -57,9 +57,9 @@ def normalize_dataframe(df):
 
 
 #get speaker lookup tables (pre-created in this case):
-s1 = pd.read_csv('SP1_LU_probnorm.csv')
-s2 = pd.read_csv('SP2_LU_probnorm.csv')
-s3 = pd.read_csv('SP3_LU_probnorm.csv')
+s1 = pd.read_csv('SP1_LU_probnorm_exp.csv')
+s2 = pd.read_csv('SP2_LU_probnorm_exp.csv')
+s3 = pd.read_csv('SP3_LU_probnorm_exp.csv')
 
 s1['row_number'] = observations
 s2['row_number'] = observations
@@ -260,7 +260,7 @@ percent_vigilant = [x[1] for x in test_suite_listeners]
 
 #MAIN SIMULATION
 
-trials = 10
+trials = 1000
 
 mean_errors_to_plot = pd.DataFrame(columns = percent_vigilant, index = x_labels) 
 for p_l in test_suite_listeners:
