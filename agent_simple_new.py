@@ -16,7 +16,7 @@ sns.set_theme(style="whitegrid")
 #simple baseline 
 setup = pd.read_csv('RSArgNet-statePrior-lookup_smpl.csv')
 
-#simple arginfo
+#simple arginfo - expected rate version
 sentence_arginfo = pd.read_csv('RSArgNet-infor-argSrt-lookup_smpl.csv')
 sentence_info = sentence_arginfo.set_index('sentence')[['informativity', 'argStr_expRate']]
 
@@ -57,9 +57,9 @@ def normalize_dataframe(df):
 
 
 #get speaker lookup tables (pre-created in this case):
-s1 = pd.read_csv('SP1_LU_probnorm_smpl.csv')
-s2 = pd.read_csv('SP2_LU_probnorm_smpl.csv')
-s3 = pd.read_csv('SP3_LU_probnorm_smpl.csv')
+s1 = pd.read_csv('SP1_LU_probnorm_exp_smpl.csv')
+s2 = pd.read_csv('SP2_LU_probnorm_exp_smpl.csv')
+s3 = pd.read_csv('SP3_LU_probnorm_exp_smpl.csv')
 
 s1['row_number'] = observations
 s2['row_number'] = observations
@@ -111,7 +111,7 @@ class Agent:
     def Speaker(self, observation):
     
         a = speaker_types[self.speaker_type]
-        print(a[a['row_number']==observation][sentence_columns].values)
+        #print(a[a['row_number']==observation][sentence_columns].values)
         utterance_choice_probabilities = a[a['row_number']==observation][sentence_columns].values[0]
         return np.random.choice(sentence_columns, p=utterance_choice_probabilities)
 
@@ -259,7 +259,7 @@ percent_vigilant = [x[1] for x in test_suite_listeners]
 
 #MAIN SIMULATION
 
-trials = 100
+trials = 1000
 
 mean_errors_to_plot = pd.DataFrame(columns = percent_vigilant, index = x_labels) 
 for p_l in test_suite_listeners:
