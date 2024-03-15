@@ -81,26 +81,18 @@ class Simulation:
         # Get the beliefs from all agents
         beliefs = np.array([np.sum(agent.get_belief(), axis =0) for agent in self.agents])
 
-        # Define a color map where the highest belief in the highest rate corresponds to black,
-        # and the highest belief in the lowest rate corresponds to white.
         color_map = []
         for agent_belief in beliefs:
-            # Assuming that the highest belief in the highest rate is the darkest color (black)
-            # and the highest belief in the lowest rate is the lightest color (white).
-            # Calculate the weighted average belief where the highest rate has the highest weight.
             weighted_avg_belief = np.average(agent_belief, weights=self.states)
-            # Map the weighted average belief to a grayscale value
             color_value = weighted_avg_belief / max(self.states)
             color_map.append((color_value, color_value, color_value))
         
-        # Draw the network
         plt.figure(figsize=(10, 8))
         pos = nx.spring_layout(self.network)
         nx.draw(self.network, pos, node_color=color_map, with_labels=True)
         plt.show()
 
     #forked from princeton social sheaves -editing 
-    #investigating structure of all_opinion_probs - 
     def plot_opinion_dynamics(self, all_opinion_probs):
 
         G = self.network
@@ -174,4 +166,70 @@ print(errors)
 #print(err)
 #for agent in s.agents:
   #  print(np.round(np.sum(agent.belief, axis =0),4), agent.listener_type)
+'''
+
+
+#Create a full suite of all possible speaker type and listener type ratios 
+test_suite_speakers = [[1, 0, 0],[.9, .05, .05], [.8, .1, .1],[.7, .15, .15], [.6, .2, .2], [.5, .25, .25], [.4, .3, .3], [.3, .35, .35], [.2, .4, .4], [.1, .45, .45], [0, .5, .5]]
+x_labels = [x[1] + x[2] for x in test_suite_speakers]
+
+test_suite_listeners = [[round(1-i,1), round(i,1)] for i in np.linspace(0, 1, num=11)] 
+percent_vigilant = [x[1] for x in test_suite_listeners]
+
+'''
+MAIN SIMULATION
+Running N averaged simulations with n rounds for each speaker/listener type ratio. 
+Run in parallel for optimized efficiency. 
+'''
+
+trials = 1000
+
+mean_errors_to_plot = pd.DataFrame(columns = percent_vigilant, index = x_labels) 
+for p_l in test_suite_listeners:
+    vig_rate = p_l[1]
+    mean_errors_by_listener = []
+    for p_s in test_suite_speakers:
+        sims = [Simulation(10, 1000, p_l, p_s) for _ in range(trials)] 
+        #print([agent.print_types() for agent in sims[0].agents])
+        #print(p_l)
+        with Parallel(n_jobs=-1) as parallel:
+            delayed_funcs = [delayed(lambda x:x.run_simulation())(sim) for sim in sims]
+            errors = parallel(delayed_funcs)
+        #plot sims here
+        mean_error = sum(errors) / trials
+        mean_errors_by_listener.append(mean_error)
+    print(mean_errors_by_listener, len(mean_errors_by_listener))
+    mean_errors_to_plot[vig_rate] = mean_errors_by_listener
+
+#save results of the errors for each speaker/listener ratio, for plotting/analysis
+mean_errors_to_plot.to_csv('mean_errors_to_plot18.csv')
+
+#plotting the above CSV to see Belief Error by Increasing Speaker Argumentativity and Listener Vigilance
+def plot_beliefs(df):
+    df = df.drop('Unnamed: 0', axis=1)
+    sns.set_style("whitegrid")
+    plt.figure(figsize=(10, 6))
+    palette = sns.light_palette("navy", n_colors=len(df.columns))
+
+    # each listener ratio is a separate line on the plot
+    for i, column in enumerate(df.columns):
+        sns.lineplot(x=x_labels, y=df[column], label=column, color=palette[i])
+
+    plt.xlabel('Argumentative Speaker Ratio')
+    plt.ylabel('Mean Belief Error')
+    plt.title('Belief Error by Increasing Speaker Argumentativity and Listener Vigilance')
+    plt.legend(title='Listener Vigilance', loc='center left', bbox_to_anchor=(1, 0.5), frameon=False)
+
+    plt.tight_layout(rect=[0, 0, 0.85, 1])  # Adjust the layout to make space for the legend
+    plt.show()
+    plt.savefig('mean_errors_18.png')
+
+#plot_beliefs(mean_errors_to_plot)
+mean_errors_to_plot = pd.read_csv('mean_errors_to_plot18.csv')
+plot_beliefs(mean_errors_to_plot)
+
+'''
+simulation = Simulation(num_agents=10, num_rounds=200, p_listener=[0.5, 0.5], p_speaker=[1/3,1/3, 1/3])
+simulation.create_network(num_agents=10)  # Make sure the network and agents are created
+simulation.plot_network_with_belief_colors()
 '''
