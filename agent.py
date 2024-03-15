@@ -11,7 +11,7 @@ import networkx as nx
 import seaborn as sns
 sns.set_theme(style="whitegrid")
 from scipy.special import softmax
-
+import zipfile
 
 '''
 Brief Explainer of data/language structures:
@@ -102,10 +102,17 @@ def normalize_dataframe(df):
     return normalized_df
 
 
+with zipfile.ZipFile('data/SP1_LU_probnorm_exp.csv.zip', 'r') as zip_ref:
+    zip_ref.extractall('data/')
+with zipfile.ZipFile('data/SP2_LU_probnorm_exp.csv.zip', 'r') as zip_ref:
+    zip_ref.extractall('data/')
+with zipfile.ZipFile('data/SP3_LU_probnorm_exp.csv.zip', 'r') as zip_ref:
+    zip_ref.extractall('data/')
+
 #get speaker lookup tables (pre-created in this case):
-s1 = pd.read_csv('SP1_LU_probnorm_exp.csv')
-s2 = pd.read_csv('SP2_LU_probnorm_exp.csv')
-s3 = pd.read_csv('SP3_LU_probnorm_exp.csv')
+s1 = pd.read_csv('data/SP1_LU_probnorm_exp.csv')
+s2 = pd.read_csv('data/SP2_LU_probnorm_exp.csv')
+s3 = pd.read_csv('data/SP3_LU_probnorm_exp.csv')
 
 s1['row_number'] = observations
 s2['row_number'] = observations
@@ -113,7 +120,7 @@ s3['row_number'] = observations
 
  #initialize listener parameters 
 binomial_rates = [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9]
-speaker_types = [s1,s1,s3]
+speaker_types = [s1,s2,s3]
 
 '''
 #LISTENER TABLE CREATION
