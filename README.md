@@ -1,8 +1,8 @@
 This description gives a technical (non-verbal) overview of where files live and what they contain. A more thorough write-up of the problem description and initial results in the ArgQuant overleaf). 
 
 2 main lookup files: 
-'sentence_arginfo': _RSArgNet-info-argSrt-lookup.csv: the main argumentativity/informativity lookup table for all 32 utterance types 
-'setup': RSArgNet-statePrior-lookup.csv: the main prior probability/truth table for all possibly observable samples
+- 'sentence_arginfo': _RSArgNet-info-argSrt-lookup.csv: the main argumentativity/informativity lookup table for all 32 utterance types 
+- 'setup': RSArgNet-statePrior-lookup.csv: the main prior probability/truth table for all possibly observable samples
 *note*: the setup/arginfo files for the simple language are named w/ '..._smpl' 
 
 2 languages/experimental setups:
