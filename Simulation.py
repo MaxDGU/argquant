@@ -12,7 +12,6 @@ import random
 import matplotlib.pyplot as plt
 import networkx as nx
 import seaborn as sns
-sns.set_theme(style="whitegrid")
 
 
 '''
@@ -28,14 +27,14 @@ The final posterior beliefs are stored in each agents memory and measured agains
 '''
 
 class Simulation:
-    def __init__(self, num_agents, num_rounds, p_listener, p_speaker):
+    def __init__(self, rate, num_agents, num_rounds, p_listener, p_speaker):
         self.num_agents = num_agents
         self.p_listener = p_listener
         self.p_speaker = p_speaker
         self.rounds = num_rounds
         self.agents = [self.create_agent(i) for i in range(num_agents)]
         self.network = self.create_network(num_agents)
-        self.rate = 0.5  # sets the GT
+        self.rate = rate  # sets the GT 
 
     def create_agent(self, id):
         speaker_type = np.random.choice([0, 1, 2], p = self.p_speaker)   
@@ -49,6 +48,43 @@ class Simulation:
             self.network.nodes[idx]['agent'] = agent
         return G
 
+    def draw_network_colored(self):
+        speaker_colors = {
+            'informative': 'lightblue',
+            'arg_up': 'lightgreen',
+            'arg_down': 'salmon'
+        }
+
+        # Set up the plot
+        plt.figure(figsize=(10, 10))
+        pos = nx.spring_layout(self.network)  # or any other layout
+        
+        # Draw each node with color based on the speaker type and label based on listener type
+        for node in self.network.nodes(data=True):
+            agent = node[1]['agent']
+            nx.draw_networkx_nodes(self.network, pos, nodelist=[node[0]],
+                                   node_color= speaker_colors[agent.print_types()[0]],
+                                   label=agent.print_types()[1])
+
+        # Draw edges and labels
+        nx.draw_networkx_edges(self.network, pos)
+        listener_labels = {}
+        for i, node in enumerate(self.network):
+            listener_labels[node] = str(self.network.nodes[node]['agent'].print_types()[1][0]) + str(i+1)
+       
+        # Use custom labels with draw_networkx_labels to display them on the nodes
+        nx.draw_networkx_labels(self.network, pos, labels=listener_labels, font_size=8)
+        
+
+        # Create a legend for the speaker types
+        legend_labels = [plt.Line2D([0], [0], color=color, lw=4, label=speaker_type)
+                         for speaker_type, color in speaker_colors.items()]
+        plt.legend(handles=legend_labels, loc='best')
+
+        # Display the plot
+        plt.axis('off')
+        plt.show()
+
     def draw_network(self):
         pos = nx.spring_layout(self.network) 
         nx.draw(self.network, pos, with_labels=True)
@@ -58,10 +94,12 @@ class Simulation:
         plt.show()
 
     def run_simulation(self):
-        #error = 0
-        for _ in range(self.rounds):
+        mean_beliefs_total = []
+        for i in range(self.rounds):
             self.simulate_round()
-        return self.get_sum_errors()
+            if i%10 == 0:
+                mean_beliefs_total.append(self.get_mean_beliefs()) #returns a n(agent)-dim list 
+        return mean_beliefs_total
 
     def simulate_round(self):
         edges = list(self.network.edges)
@@ -78,9 +116,7 @@ class Simulation:
         listener.update_belief_after_utterance(utterance)
     
     def plot_network_with_belief_colors(self):
-        # Get the beliefs from all agents
         beliefs = np.array([np.sum(agent.get_belief(), axis =0) for agent in self.agents])
-
         color_map = []
         for agent_belief in beliefs:
             weighted_avg_belief = np.average(agent_belief, weights=self.states)
@@ -92,7 +128,7 @@ class Simulation:
         nx.draw(self.network, pos, node_color=color_map, with_labels=True)
         plt.show()
 
-    #forked from princeton social sheaves -editing 
+
     def plot_opinion_dynamics(self, all_opinion_probs):
 
         G = self.network
@@ -148,6 +184,21 @@ class Simulation:
             mean_error += agent_error 
         return mean_error
 
+    def get_mean_beliefs(self):
+        mean_beliefs = []
+        for agent in self.agents:
+            mean_belief = 0
+            if agent.listener_type == 0: 
+                agent_belief = agent.get_belief()[0]
+            else:
+                agent_belief = np.sum(agent.get_belief(), axis =0)
+                
+            for i in range(1,10): 
+                mean_belief += i*agent_belief[i-1]
+            
+            mean_beliefs.append(mean_belief)
+        return mean_beliefs
+
 '''
 #TESTING SIMULATION CLASS 
 test_suite_speakers = [[1, 0, 0],[.9, .05, .05], [.8, .1, .1],[.7, .15, .15], [.6, .2, .2], [.5, .25, .25], [.4, .3, .3], [.3, .35, .35], [.2, .4, .4], [.1, .45, .45], [0, .5, .5]]
@@ -166,70 +217,4 @@ print(errors)
 #print(err)
 #for agent in s.agents:
   #  print(np.round(np.sum(agent.belief, axis =0),4), agent.listener_type)
-'''
-
-
-#Create a full suite of all possible speaker type and listener type ratios 
-test_suite_speakers = [[1, 0, 0],[.9, .05, .05], [.8, .1, .1],[.7, .15, .15], [.6, .2, .2], [.5, .25, .25], [.4, .3, .3], [.3, .35, .35], [.2, .4, .4], [.1, .45, .45], [0, .5, .5]]
-x_labels = [x[1] + x[2] for x in test_suite_speakers]
-
-test_suite_listeners = [[round(1-i,1), round(i,1)] for i in np.linspace(0, 1, num=11)] 
-percent_vigilant = [x[1] for x in test_suite_listeners]
-
-'''
-MAIN SIMULATION
-Running N averaged simulations with n rounds for each speaker/listener type ratio. 
-Run in parallel for optimized efficiency. 
-'''
-
-trials = 1000
-
-mean_errors_to_plot = pd.DataFrame(columns = percent_vigilant, index = x_labels) 
-for p_l in test_suite_listeners:
-    vig_rate = p_l[1]
-    mean_errors_by_listener = []
-    for p_s in test_suite_speakers:
-        sims = [Simulation(10, 1000, p_l, p_s) for _ in range(trials)] 
-        #print([agent.print_types() for agent in sims[0].agents])
-        #print(p_l)
-        with Parallel(n_jobs=-1) as parallel:
-            delayed_funcs = [delayed(lambda x:x.run_simulation())(sim) for sim in sims]
-            errors = parallel(delayed_funcs)
-        #plot sims here
-        mean_error = sum(errors) / trials
-        mean_errors_by_listener.append(mean_error)
-    print(mean_errors_by_listener, len(mean_errors_by_listener))
-    mean_errors_to_plot[vig_rate] = mean_errors_by_listener
-
-#save results of the errors for each speaker/listener ratio, for plotting/analysis
-mean_errors_to_plot.to_csv('mean_errors_to_plot18.csv')
-
-#plotting the above CSV to see Belief Error by Increasing Speaker Argumentativity and Listener Vigilance
-def plot_beliefs(df):
-    df = df.drop('Unnamed: 0', axis=1)
-    sns.set_style("whitegrid")
-    plt.figure(figsize=(10, 6))
-    palette = sns.light_palette("navy", n_colors=len(df.columns))
-
-    # each listener ratio is a separate line on the plot
-    for i, column in enumerate(df.columns):
-        sns.lineplot(x=x_labels, y=df[column], label=column, color=palette[i])
-
-    plt.xlabel('Argumentative Speaker Ratio')
-    plt.ylabel('Mean Belief Error')
-    plt.title('Belief Error by Increasing Speaker Argumentativity and Listener Vigilance')
-    plt.legend(title='Listener Vigilance', loc='center left', bbox_to_anchor=(1, 0.5), frameon=False)
-
-    plt.tight_layout(rect=[0, 0, 0.85, 1])  # Adjust the layout to make space for the legend
-    plt.show()
-    plt.savefig('mean_errors_18.png')
-
-#plot_beliefs(mean_errors_to_plot)
-mean_errors_to_plot = pd.read_csv('mean_errors_to_plot18.csv')
-plot_beliefs(mean_errors_to_plot)
-
-'''
-simulation = Simulation(num_agents=10, num_rounds=200, p_listener=[0.5, 0.5], p_speaker=[1/3,1/3, 1/3])
-simulation.create_network(num_agents=10)  # Make sure the network and agents are created
-simulation.plot_network_with_belief_colors()
 '''
