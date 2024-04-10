@@ -63,14 +63,14 @@ def normalize_dataframe(df):
 #TO CHANGE LANGUAGES/SPEAKER_TYPES:
 #add '_smpl' to file names to change languages
 #change arg to {0: informative, 1: argup, -1: argdown}
-def create_speaker_lookup(df, phi, alpha = 1.5, arg = 1):
+def create_speaker_lookup(df, phi, alpha = 10, arg = 1):
     df_short = df[sentence_columns]
     for sentence in sentence_info.index:
         informativity = sentence_info.loc[sentence, 'informativity']
         argumentativity = sentence_info.loc[sentence, 'argStr_expRate']
         if arg == -1:
             argumentativity = 1 - argumentativity #flip the polarisation of the speaker's utilities 
-        df_short[sentence] = alpha * np.log(df_short[sentence]) + phi * informativity + (1 - phi) * argumentativity #main utility tradeoff 
+        df_short[sentence] = alpha*(np.log(df_short[sentence]) + phi * informativity + (1 - phi) * argumentativity) #main utility tradeoff 
     return df_short
 
 SP1_LU  = create_speaker_lookup(setup, phi = 1)
@@ -107,7 +107,7 @@ binomial_rates = [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9]
 speaker_types = [s1,s2,s3]
 
 #give an ambiguous observation
-observation = '[5, 5, 5, 5, 5]'
+observation = '[1, 0, 0, 0, 0]'
 
 
 #first, test an arg_up agent
@@ -128,7 +128,7 @@ plt.figure(figsize=(10, 6))
 filtered_row.plot(kind='bar')
 plt.xlabel('Sentence')
 plt.ylabel('Probability')
-plt.title('Argup Probability of Possible Sentences')
+plt.title('Argup Probability of Possible Sentences given: ' + observation)
 plt.xticks(rotation=90)  
 plt.tight_layout()
 plt.show()
@@ -152,11 +152,37 @@ plt.figure(figsize=(10, 6))
 filtered_row.plot(kind='bar')
 plt.xlabel('Sentence')
 plt.ylabel('Probability')
-plt.title('Argdown Probability of Possible Sentences')
+plt.title('Argdown Probability of Possible Sentences given: ' + observation)
 plt.xticks(rotation=90)  # Rotate labels to fit long sentences
 plt.tight_layout()
 plt.show()
 
+
+
+#now, compare an inf speaker
+s_type = 0
+arg_down = Agent(2,s_type,1) 
+arg_down.print_types()
+
+s_t = speaker_types[s_type]
+prob = s_t[s_t['row_number']==observation][sentence_columns]
+
+row = prob.iloc[0]
+
+# Filter out columns with zero probabilities
+filtered_row = row[row > 0]
+
+#argdown plot 
+plt.figure(figsize=(10, 6))
+filtered_row.plot(kind='bar')
+plt.xlabel('Sentence')
+plt.ylabel('Probability')
+plt.title('Informative Probability of Possible Sentences given: ' + observation)
+plt.xticks(rotation=90)  # Rotate labels to fit long sentences
+plt.tight_layout()
+plt.show()
+
+'''
 
 ####LISTENER TEST####
 
@@ -204,3 +230,4 @@ plt.title('Credulous Listener\'s Rate Beliefs')
 plt.xticks(binomial_rates, labels=[f"{rate:.1f}" for rate in binomial_rates])
 plt.grid(True)
 plt.show()
+'''
