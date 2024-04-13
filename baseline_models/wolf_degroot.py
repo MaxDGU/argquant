@@ -12,13 +12,14 @@ class DeGrootModel:
     def set_stubborn_agents(self, stubborn_ratio):
         num_stubborn = int(self.num_agents * stubborn_ratio)
         self.trust_matrix = np.zeros((self.num_agents, self.num_agents))
-        # 'wolf' agents trust only themselves
+        # Stubborn agents trust only themselves
         for i in range(num_stubborn):
             self.trust_matrix[i, i] = 1
-        # 'sheep' agents have equal trust in all other agents
-        for i in range(num_stubborn, self.num_agents): #equal to a 'neutral strategy'
+        # Non-stubborn agents have equal trust in all agents including themselves
+        equal_trust = 1.0 / self.num_agents
+        for i in range(num_stubborn, self.num_agents):
             for j in range(self.num_agents):
-                self.trust_matrix[i, j] = 1 / self.num_agents
+                self.trust_matrix[i, j] = equal_trust
 
     def update_beliefs(self):
         self.beliefs = np.dot(self.trust_matrix, self.beliefs)
@@ -26,26 +27,29 @@ class DeGrootModel:
     def calculate_total_error(self):
         return np.sum(np.abs(self.beliefs - self.true_rate))
 
-    def run_simulation(self, stubborn_ratio):
-        self.set_stubborn_agents(stubborn_ratio)
-        self.update_beliefs()
-        return self.calculate_total_error()
+def run_simulation(num_agents, true_rate, stubborn_ratio, trials):
+    errors = []
+    for _ in range(trials):
+        model = DeGrootModel(num_agents, true_rate)
+        model.set_stubborn_agents(stubborn_ratio)
+        model.update_beliefs()
+        errors.append(model.calculate_total_error())
+    return np.mean(errors)
 
 num_agents = 100
 true_rate = 0.5
-model = DeGrootModel(num_agents, true_rate)
+trials = 10
 stubborn_ratios = np.linspace(0, 1, 11)
-errors = []
+average_errors = []
 
 for ratio in stubborn_ratios:
-    model = DeGrootModel(num_agents, true_rate)
-    error = model.run_simulation(ratio)
-    errors.append(error)
+    avg_error = run_simulation(num_agents, true_rate, ratio, trials)
+    average_errors.append(avg_error)
 
 plt.figure()
-plt.plot(stubborn_ratios, errors, marker='o')
-plt.title('Total Error vs. Stubborn Agent Ratio')
+plt.plot(stubborn_ratios, average_errors, marker='o')
+plt.title('Average Total Error vs. Stubborn Agent Ratio')
 plt.xlabel('Stubborn Agent Ratio')
-plt.ylabel('Total Error')
+plt.ylabel('Average Total Error')
 plt.grid(True)
 plt.show()
