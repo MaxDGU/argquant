@@ -9,9 +9,8 @@ import math
 import matplotlib.pyplot as plt
 import networkx as nx
 import seaborn as sns
-sns.set_theme(style="whitegrid")
 from scipy.special import softmax
-import zipfile
+
 
 '''
 Brief Explainer of data/language structures:
@@ -42,10 +41,10 @@ Vigilant listeners marginalize uncertainty across the 3 speaker types, the (160,
 
 
 #complex baseline 
-setup = pd.read_csv('RSArgNet-statePrior-lookup.csv')
+setup = pd.read_csv('data/RSArgNet-statePrior-lookup.csv')
 
 #complex arginfo - expected rate version
-sentence_arginfo = pd.read_csv('_RSArgNet-info-argSrt-lookup.csv')
+sentence_arginfo = pd.read_csv('data/RSArgNet-infor-argSrt-lookup.csv')
 sentence_info = sentence_arginfo.set_index('sentence')[['informativity', 'argStr_expRate']]
 
 setup['row_number'] = setup[['x_1', 'x_2', 'x_3', 'x_4', 'x_5']].values.tolist()
@@ -72,6 +71,21 @@ sentence_columns = [col for col in setup.columns if '|' in col]
 observations = list(setup['row_number'].values)
 len_obs = len(observations) 
 
+'''
+
+'''# EXTENDED LANGUAGE FILES(simple)
+setup = pd.read_csv('RSArgNet-statePrior-ext-lookup.csv')
+
+#extended arginfo
+sentence_arginfo = pd.read_csv('RSArgNet-infor-argSrt-ext-lookup.csv')
+sentence_info = sentence_arginfo.set_index('sentence')[['informativity', 'argStr_expRate']]
+
+setup['row_number'] = setup[['x_1', 'x_2', 'x_3', 'x_4', 'x_5']].values.tolist()
+setup['row_number'] = setup['row_number'].astype(str)
+
+sentence_columns = [col for col in setup.columns if '|' in col]
+observations = list(setup['row_number'].values)
+len_obs = len(observations) 
 '''
 
 ##HELPER FUNCTIONS
@@ -101,19 +115,27 @@ def normalize_dataframe(df):
     normalized_df = df / total_sum
     return normalized_df
 
+def create_speaker_lookup(df, phi, alpha = 10, arg = 1):
+    df_short = df[sentence_columns]
+    for sentence in sentence_info.index:
+        informativity = sentence_info.loc[sentence, 'informativity']
+        argumentativity = sentence_info.loc[sentence, 'argStr_expRate']
+        if arg == -1:
+            argumentativity = 1 - argumentativity #flip the polarisation of the speaker's utilities 
+        df_short[sentence] = alpha*(np.log(df_short[sentence]) + phi * informativity + (1 - phi) * argumentativity) #main utility tradeoff 
+    return df_short
 
-with zipfile.ZipFile('data/SP1_LU_probnorm_exp.csv.zip', 'r') as zip_ref:
-    zip_ref.extractall('data/')
-with zipfile.ZipFile('data/SP2_LU_probnorm_exp.csv.zip', 'r') as zip_ref:
-    zip_ref.extractall('data/')
-with zipfile.ZipFile('data/SP3_LU_probnorm_exp.csv.zip', 'r') as zip_ref:
-    zip_ref.extractall('data/')
+SP1_LU  = create_speaker_lookup(setup, phi = 1)
+SP2_LU = create_speaker_lookup(setup, phi = .05, arg = 1)
+SP3_LU = create_speaker_lookup(setup, phi = .05, arg = -1) 
 
-#get speaker lookup tables (pre-created in this case):
-s1 = pd.read_csv('data/SP1_LU_probnorm_exp.csv')
-s2 = pd.read_csv('data/SP2_LU_probnorm_exp.csv')
-s3 = pd.read_csv('data/SP3_LU_probnorm_exp.csv')
 
+# NORMALIZED speaker probability lookups
+s1 = softmax_dataframe(SP1_LU)
+s2 = softmax_dataframe(SP2_LU)
+s3 = softmax_dataframe(SP3_LU)
+
+#adding observation types 
 s1['row_number'] = observations
 s2['row_number'] = observations
 s3['row_number'] = observations
@@ -141,6 +163,12 @@ def create_listener_lookup():
 
 listener_likelihood_LU = create_listener_lookup()
 
+#AGENT CLASS - speaker and listener functions for interpreting observation o as utterance u given speaker type (s)
+# speaker types  ::: 0 informative, 1 arg up, 2 arg down
+# listener types ::: 0 credulous, 1 vigilant
+#add [0] index to utterance_choice_probabilities lines for complex language 
+
+
 class Agent:
     def __init__(self, agent_id, speaker_type = 0, listener_type = 0):
         self.agent_id = agent_id
@@ -151,10 +179,12 @@ class Agent:
             self.belief = self.belief * np.array([1,0,0])[:,np.newaxis]
             self.belief = self.belief / np.sum(self.belief)
         self.observation = None
+        self.diffs = []
     
     def print_types(self):
-        print('speaker type:  ' + ['informative', 'arg_up', 'arg_down'][self.speaker_type])
-        print('listener type: ' + ['credulous', 'vigilant'][self.listener_type]) 
+        speaker_type = ['informative', 'arg_up', 'arg_down'][self.speaker_type]
+        listener_type = ['credulous', 'vigilant'][self.listener_type]
+        return speaker_type, listener_type
        
     def Speaker(self, observation):
     
@@ -162,10 +192,27 @@ class Agent:
         utterance_choice_probabilities = a[a['row_number']==observation][sentence_columns].values[0]
         return np.random.choice(sentence_columns, p=utterance_choice_probabilities)
 
-    def update_belief_after_utterance(self, observed_sentence): #maybe experiment with a softer form of updating? 
+    def update_belief_after_utterance(self, observed_sentence):
         idx = sentence_columns.index(observed_sentence)
+        init_mean = self.get_mean_belief()
         X = self.belief * listener_likelihood_LU[:,:,idx]
         self.belief = X / np.sum(X)
+        end_mean = self.get_mean_belief()
+        diff = np.abs(end_mean-init_mean)
+        self.diffs.append(diff)
+    
+        
+    
+    def get_mean_belief(self):
+        mean_belief = 0
+        if self.listener_type == 0: 
+            agent_belief = self.get_belief()[0]
+        else:
+            agent_belief = np.sum(self.get_belief(), axis =0)
+        for i in range(1,10): 
+            mean_belief += i*agent_belief[i-1]
+        return mean_belief
+            
     
     def get_belief(self):
         return(self.belief)
