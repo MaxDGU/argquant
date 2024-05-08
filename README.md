@@ -2,8 +2,14 @@
 In this project, we instantiate RSA agents with varying informative and argumentative social goals on a random network, and observe the spread of misinformation while varying the proportion of vigilant listeners and argumentative speakers.
 
 # Running simulations
-To run the full complex language simulation, run agent_complex_parallel_new.py 
-and to run the full simple language simulation, run agent_simple_new.py. 
+To fully examine the behavior of our agents and the resulting spread of misinformation, we analyze 3 different levels of interaction: 
+1) the Dyad: 1 listener, 1 speaker
+2) the Digraph: 1 listener, multiple (10) speakers
+3) the Random Network: 10 agents who alternate between speaker, listener roles
+
+To run the complex language in the random network simulation, run agent_complex_parallel_new.py;
+to run the complex language in the Digraph simulation, run DiGraph.py;
+to observe the resulting listener/speaker behavior plots on ambiguous samples/utterances, run Dyadic_Behavior.py
 
 # File overview
 * `agent.py`: implementation and technical overview of the RSA agent model lives here 
