@@ -1,7 +1,7 @@
 #Dyadic Behavior 
 
 from agent import *
-from marginalized_beliefs import *
+from digraph import *
 
 
 def create_listener_lookup(speaker_types):
