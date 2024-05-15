@@ -1,5 +1,44 @@
 from agent import *
-import plotnine 
+#import plotnine 
+import pandas as pd
+import itertools
+
+def generate_simplex_combinations(step=0.1):
+    base_combinations = []
+    for inf in range(0, int(1/step) + 1):
+        for arg_plus in range(0, int(1/step) + 1):
+            for arg_minus in range(0, int(1/step) + 1):
+                if inf * step + arg_plus * step + arg_minus * step == 1:
+                    base_combinations.append([round(inf * step,1), round(arg_plus * step,1), round(arg_minus * step,1)])
+
+    all_combinations = set()
+    for combo in base_combinations:
+        permutations = itertools.permutations(combo)
+        for perm in permutations:
+            all_combinations.add(perm)
+
+    return list(all_combinations)
+
+
+
+def plot_errors(df, cols):
+        #df = df.drop('Unnamed: 0', axis=1)
+        sns.set_style("whitegrid")
+        plt.figure(figsize=(10, 6))
+        palette = sns.light_palette("navy", n_colors=len(df.columns))
+
+        # each alpha-valued sim is a line in the plot
+        for i, column in enumerate(df.columns):
+            sns.lineplot(x=cols, y=df[column], label=column, color=palette[i])
+
+        plt.xlabel('Argumentative Speaker Ratio')
+        plt.ylabel('Mean Belief Error')
+        plt.title('Belief Error by Increasing Alpha and Argumentative Proportion')
+        plt.legend(title='Alpha', loc='center left', bbox_to_anchor=(1, 0.5), frameon=False)
+
+        plt.tight_layout(rect=[0, 0, 0.85, 1])  
+        plt.show()
+        plt.savefig('mean_errors_over_alphas.png')
 
 #SPEAKER LOOKUPS#
 
@@ -33,12 +72,27 @@ def create_speaker_lookups(alpha):
     return [s1,s2,s3]
 
 
+#listener lookup
+
+def create_listener_lookup(speaker_types):
+    listener_likelihood_LU = np.zeros((len(speaker_types), len(binomial_rates), len(sentence_columns))) #3x9x32
+    #creating the main (pre-computed) listener lookup used in updating 
+    for r, rate in enumerate(binomial_rates):
+        for i in range(len(sentence_columns)):
+            for s,S in enumerate(speaker_types):
+                speaker = S[sentence_columns[i]].values #160.000 - p(o|u) ; probabilities of each observation, given utterance  
+                o_prior = setup[f'state_prob_theta_{rate}'].values #160,000 - p(o|r) ; probabilities of each observation, given rate
+                listener_likelihood_LU[s,r,i] = np.dot(speaker.T, o_prior) 
+    return listener_likelihood_LU
+
+
 
 
 # class for constructing the digraph between 1 listener and n speakers (10 here): checking for convergence after every update
 class One_Way_Sim:
-    def __init__(self, num_agents, rounds, rate, arg_prop, alpha):
+    def __init__(self, num_agents, rounds, rate, arg_prop, alpha, listener_type):
         # num agents will be listeners (1) + speakers (n)
+        self.listener_type = listener_type
         self.num_agents = num_agents
         self.rate = rate
         self.arg_prop = arg_prop
@@ -48,6 +102,7 @@ class One_Way_Sim:
         self.alpha = alpha
         self.agents = []
         self.speaker_types = None
+        self.simID = None
     
     # create a non-random network aka Digraph
     def create_fixed_network(self):
@@ -87,160 +142,101 @@ class One_Way_Sim:
 
         
 
-    #listener lookup
-
-    def create_listener_lookup(self):
-        listener_likelihood_LU = np.zeros((len(self.speaker_types), len(binomial_rates), len(sentence_columns))) #3x9x32
-        #creating the main (pre-computed) listener lookup used in updating 
-        for r, rate in enumerate(binomial_rates):
-            for i in range(len(sentence_columns)):
-                for s,S in enumerate(self.speaker_types):
-                    speaker = S[sentence_columns[i]].values #160.000 - p(o|u) ; probabilities of each observation, given utterance  
-                    o_prior = setup[f'state_prob_theta_{rate}'].values #160,000 - p(o|r) ; probabilities of each observation, given rate
-                    listener_likelihood_LU[s,r,i] = np.dot(speaker.T, o_prior) 
-        return listener_likelihood_LU
+    
 
     def run_simulation(self):
+        
+        p_inf = round(self.arg_prop[0], 2)
+        self.simID = f'{self.rate}_{self.alpha}_{p_inf}_{self.listener_type}'
+        #record intra-sim, errors and belief at every round!!!
+        errors_by_round = pd.DataFrame(columns = ['Round', 'Belief', 'Error'], dtype=object)
+        #errors_by_round['Belief'] = errors_by_round['Belief'].astype(object)
+
         speaker_types = create_speaker_lookups(alpha = self.alpha) #create speaker/listener LU's here to control for alpha 
         self.speaker_types = speaker_types
-        listener_LU = self.create_listener_lookup()
+        listener_LU = create_listener_lookup(speaker_types)
 
         # create agents here
         for i in range(self.num_agents):
             speaker_type = np.random.choice([0, 1, 2], p=self.arg_prop)
-            self.agents.append(Agent(agent_id= i, speaker_types = self.speaker_types, listener_LU = listener_LU, speaker_type = speaker_type, listener_type= 1))
-        #place agents on digraph   
+            self.agents.append(Agent(agent_id= i, speaker_types = self.speaker_types, listener_LU = listener_LU, speaker_type = speaker_type, listener_type= self.listener_type))
         self.create_fixed_network()
-        #self.draw_network() #make sure it's correct 
 
         #initiate uni-lateral communication
         #should all speakers make the same observation and then produce utterances based on that?
 
-        for i in range(1, self.rounds):
+        #lookup_df has KEYS(SIMID): VALUES (alpha, rate, proportion, listener_type)
+        lookup_df = pd.DataFrame(columns = ['alpha', 'rate', 'proportion', 'listener_type'])
+        lookup_df.loc[self.simID] = [self.alpha, self.rate, self.arg_prop, self.listener_type]
+
+        for i in range(self.rounds):
+            #new round ID for every round
+            round_id = self.simID + '_' + str(i)
             for speaker in self.speakers:
                 a = [x for x in range(len(observations))]
                 state_idx = np.random.choice(a, p=setup[f"state_prob_theta_{self.rate}"].values)  # random draw from rate distribution
                 state = observations[state_idx]
                 utterance = speaker.Speaker(state)
                 self.listener.update_belief_after_utterance(utterance)
-            if i > 1 and i % 10 == 0:
-                if self.check_for_convergence(i):  # if converged, exit loop, print round number
-                    # print(f'Converged at round: {i}')
-                    # print(f'final listener belief: {self.listener.get_mean_belief()}')
-                    return self.get_mean_listener_error()
-        return self.get_mean_listener_error()
+                #to-do: also try wrapping this as a full belief, not summed 
+                listener_belief = self.listener.get_belief()
+                #data_df has KEY (SIMID): VALUES (round, belief, error)
+                #to-do replace this with a roundID - should it be unique? 
+                errors_by_round.at[round_id, 'Round'] = i
+                errors_by_round.at[round_id, 'Belief'] = listener_belief
+                errors_by_round.at[round_id, 'Error'] = self.get_mean_listener_error()
+                
+
+                if i > 1 and i % 100 == 0:
+                    if self.check_for_convergence(i):  # if converged, exit loop, print round number
+                        # print(f'Converged at round: {i} with final listener belief: {self.listener.get_mean_belief()}')
+                        return lookup_df, errors_by_round
+        return lookup_df, errors_by_round
+        
+
+
+
+
 
 
 def main():
-    '''
-    alpha = 10
-    s = One_Way_Sim(11, 2, 0.5, [1,0,0], alpha = alpha)
-    s.run_simulation()
-    speaker_types = s.agents[0].speaker_types
-    listener_LU = s.agents[0].listener_LU
+    #one sim, each has a sim_ID, combine w round_ID, get sim_round ID
+    #TO-DO: 1) do the loop over parameters (rate, prop, alpha, vig);
+    #       2) save all results into 1 data CSV, 1 LU CSV
 
-    # ---------------------------------1) EXPECTED RATES-------------------------------------- #
-    #get expected average belief, marginalized over rates and speaker types:
-    #Should we also get average beliefs over all values of alpha here? Easy to do 
+    #initial test 
+    #a = One_Way_Sim(10, 1000, 0.3, [1/7, 3/7, 3/7], 64, 1)
+    #lookup_df, data_df = a.run_simulation()
+    #lookup_df.to_csv('lookup3.csv')
+    #data_df.to_csv('data3.csv')
 
-    rate_cols = [
-        column for column in setup.columns if column.startswith("state_prob_theta")
-    ]
-    X = setup[rate_cols]  # P(o|r)
-
-    # Fix the true rate
-    rate_priors = np.zeros(len(binomial_rates))
-    rate_priors[2] = 1
-
-    # a) get utterance priors 
     
-    u_prior = np.zeros((3,32)) #1: inf, 2: arg+, 3: arg-
-    for i, s in enumerate(speaker_types):
-        Y = s[sentence_columns]  # P(u|o)
-        Z = np.dot(X.T, Y)  # P(u|r), 9x32
-        u = np.dot(Z.T, rate_priors.T)  # P(u|SP1), 32x1
-        u_prior[i] = u
-
-    print(u_prior)
-
-    # b) weigh average vigilant belief change across all utterances
-    mean_vigilant_belief_by_speaker_type = np.zeros(3)
-    for i, u in enumerate(sentence_columns):
-        for t, s in enumerate(speaker_types):
-            a = Agent(1, speaker_types, listener_LU, 0, 1)  # vigilant listener
-            # update listener posterior, weight by p(u), average over all u
-            a.update_belief_after_utterance(u)
-            weighted_update = a.get_mean_belief() * u_prior[t, i]
-            mean_vigilant_belief_by_speaker_type[t] += weighted_update
-
-    print(f"vigilant mean belief at alpha = {alpha} : {mean_vigilant_belief_by_speaker_type}")
-    # [2.71662063 4.9236158  3.1924758 ]
-
-
-    # c) get average credulous beliefs across all utterances
-    mean_credulous_belief_by_speaker_type = np.zeros(3)
-    for i, u in enumerate(sentence_columns):
-        for t, s in enumerate(speaker_types):
-            a = Agent(1, speaker_types, listener_LU, 0, 0)   # cred listener
-            a.update_belief_after_utterance(u)
-            weighted_update = a.get_mean_belief() * u_prior[t, i]
-            mean_credulous_belief_by_speaker_type[t] += weighted_update
-
-    print(f"credulous mean belief :{mean_credulous_belief_by_speaker_type}")
-    #[2.92666631 4.91263835 3.4672971 ]
-    '''
-
-    # --------------------------------2) SIMULATION-------------------------------------------- #
-    # get average belief across (iterated) interaction, varying alpha and proportions of arg_speakers (now connected in a digraph network)
-    # What we are trying to get: graph of increasing speaker argumentativity/alpha vs. (probably) increasing belief error
-    # if we set rounds=2, then we get a single update posterior, otherwise testing with rounds == 100 and checking for convergence every 10 rounds.
-
-
-    props_arg = [[1-x, x/2, x/2] for x in np.linspace(0,1,num=11)]
-    cols = [x[1] + x[2] for x in props_arg]
     alpha_range = [1,2,4,8,16,32,64,128]
+    #to-do: interpolate over simplex of proportions 
 
-    def plot_errors(df):
-        #df = df.drop('Unnamed: 0', axis=1)
-        sns.set_style("whitegrid")
-        plt.figure(figsize=(10, 6))
-        palette = sns.light_palette("navy", n_colors=len(df.columns))
+    #props_arg = [[1-x, x/2, x/2] for x in np.linspace(0,1,num=11)]
+    proportions = generate_simplex_combinations()
+    listener_types = [0,1]
+    rounds = 1000
+    num_agents = 11 #10 speakers, 1 listener
+    data_frames = []
+    lookup_frames =[]
+    for listener_type in listener_types: # x2
+        for r, rate in enumerate(binomial_rates): # x9 
+            for a, alpha in enumerate(alpha_range): # x8
+                for prop in proportions: # x 66
+                    #how many agents should there be? account for variance of utterance production 
+                    s = One_Way_Sim(num_agents, rounds, rate, prop, alpha, listener_type)
+                    lookup_frame, data_frame = s.run_simulation()
+                    data_frames.append(data_frame)
+                    lookup_frames.append(lookup_frame)
 
-        # each alpha-valued sim is a line in the plot
-        for i, column in enumerate(df.columns):
-            sns.lineplot(x=cols, y=df[column], label=column, color=palette[i])
-
-        plt.xlabel('Argumentative Speaker Ratio')
-        plt.ylabel('Mean Belief Error')
-        plt.title('Belief Error by Increasing Alpha and Argumentative Proportion')
-        plt.legend(title='Alpha', loc='center left', bbox_to_anchor=(1, 0.5), frameon=False)
-
-        plt.tight_layout(rect=[0, 0, 0.85, 1])  
-        plt.show()
-        plt.savefig('mean_errors_over_alphas.png')
-
-    #rate = 0.7
-    #prop = [1/3, 1/3, 1/3] #if fixing arg_prop, tweak alpha only 
-    belief_errors_by_increasing_alpha = pd.DataFrame(np.zeros((len(alpha_range), len(binomial_rates))))
-    belief_errors_by_increasing_alpha = belief_errors_by_increasing_alpha.astype('object')
-
-    for r, rate in enumerate(binomial_rates):
-        errors_in_rate = []
-        for a, alpha in enumerate(alpha_range):
-            for prop in props_arg:
-                #how many agents should there be? account for variance of utterance production 
-                s = One_Way_Sim(11, 100000, rate, prop, alpha)
-                b_m = s.run_simulation()
-                errors_in_rate.append(b_m)
-            belief_errors_by_increasing_alpha[r][a] = errors_in_rate
-    
-    print(belief_errors_by_increasing_alpha)
-    belief_errors_by_increasing_alpha.to_csv('mean_errors_by_increasing_alpha_and_rate.csv')
-    #plot_errors(belief_errors_by_increasing_alpha)
-
+    final_lookup = pd.concat(lookup_frames)
+    final_data_frame = pd.concat(data_frames) # 9504 DF simulations in total 
+    final_data_frame.to_csv('final_data_frame_digraph.csv')
+    final_lookup.to_csv('final_lookup_digraph.csv')
 
 if __name__ == "__main__":
     main()
 
 
-#oops - 0 probability happened w/ speaker type 0 on observation [0, 0, 0, 0, 0]
