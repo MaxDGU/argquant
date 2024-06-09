@@ -1,7 +1,11 @@
 from agent import *
 #import plotnine 
+import os
 import pandas as pd
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import multiprocessing
 import itertools
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 def generate_simplex_combinations(step=0.1):
     base_combinations = []
@@ -86,7 +90,9 @@ def create_listener_lookup(speaker_types):
     return listener_likelihood_LU
 
 
-
+def run_simulation(num_agents, rounds, rate, prop, alpha, listener_type):
+    s = One_Way_Sim(num_agents, rounds, rate, prop, alpha, listener_type)
+    return s.run_simulation()
 
 # class for constructing the digraph between 1 listener and n speakers (10 here): checking for convergence after every update
 class One_Way_Sim:
@@ -197,46 +203,70 @@ class One_Way_Sim:
 
 
 
-
-
 def main():
-    #one sim, each has a sim_ID, combine w round_ID, get sim_round ID
-    #TO-DO: 1) do the loop over parameters (rate, prop, alpha, vig);
-    #       2) save all results into 1 data CSV, 1 LU CSV
-
-    #initial test 
-    #a = One_Way_Sim(10, 1000, 0.3, [1/7, 3/7, 3/7], 64, 1)
-    #lookup_df, data_df = a.run_simulation()
-    #lookup_df.to_csv('lookup3.csv')
-    #data_df.to_csv('data3.csv')
-
-    
-    alpha_range = [1,2,4,8,16,32,64,128]
-    #to-do: interpolate over simplex of proportions 
-
-    #props_arg = [[1-x, x/2, x/2] for x in np.linspace(0,1,num=11)]
+    alpha_range = [1, 2, 4, 8, 16, 32, 64, 128]
     proportions = generate_simplex_combinations()
-    listener_types = [0,1]
+    listener_types = [0, 1]
     rounds = 1000
-    num_agents = 11 #10 speakers, 1 listener
+    num_agents = 11
+
     data_frames = []
-    lookup_frames =[]
-    for listener_type in listener_types: # x2
-        for r, rate in enumerate(binomial_rates): # x9 
-            for a, alpha in enumerate(alpha_range): # x8
-                for prop in proportions: # x 66
-                    #how many agents should there be? account for variance of utterance production 
-                    s = One_Way_Sim(num_agents, rounds, rate, prop, alpha, listener_type)
-                    lookup_frame, data_frame = s.run_simulation()
-                    data_frames.append(data_frame)
-                    lookup_frames.append(lookup_frame)
+    lookup_frames = []
+
+    checkpoint_interval = 100  # Adjust this as needed
+    checkpoint_file = 'checkpoint.pkl'
+
+    # Load checkpoint if it exists
+    if os.path.exists(checkpoint_file):
+        checkpoint = pd.read_pickle(checkpoint_file)
+        start_index = checkpoint['start_index']
+        data_frames = checkpoint['data_frames']
+        lookup_frames = checkpoint['lookup_frames']
+    else:
+        start_index = 0
+
+    # Get the number of CPU cores
+    num_cores = multiprocessing.cpu_count()
+
+    futures = []
+    with ThreadPoolExecutor(max_workers=num_cores) as executor:
+        for listener_type in listener_types:  # x2
+            for rate in binomial_rates:  # x9
+                for alpha in alpha_range:  # x8
+                    for i, prop in enumerate(proportions):  # x66
+                        if i < start_index:
+                            continue
+                        futures.append(executor.submit(run_simulation, num_agents, rounds, rate, prop, alpha, listener_type))
+
+                        # Save checkpoint periodically
+                        if len(futures) % checkpoint_interval == 0:
+                            for future in as_completed(futures):
+                                lookup_frame, data_frame = future.result()
+                                data_frames.append(data_frame)
+                                lookup_frames.append(lookup_frame)
+
+                            checkpoint = {
+                                'start_index': i,
+                                'data_frames': data_frames,
+                                'lookup_frames': lookup_frames
+                            }
+                            pd.to_pickle(checkpoint, checkpoint_file)
+                            futures = []
+
+        for future in as_completed(futures):
+            lookup_frame, data_frame = future.result()
+            data_frames.append(data_frame)
+            lookup_frames.append(lookup_frame)
 
     final_lookup = pd.concat(lookup_frames)
-    final_data_frame = pd.concat(data_frames) # 9504 DF simulations in total 
+    final_data_frame = pd.concat(data_frames)  # 9504 DF simulations in total
     final_data_frame.to_csv('final_data_frame_digraph.csv')
     final_lookup.to_csv('final_lookup_digraph.csv')
 
+    # Clean up checkpoint
+    if os.path.exists(checkpoint_file):
+        os.remove(checkpoint_file)
+
 if __name__ == "__main__":
     main()
-
 
