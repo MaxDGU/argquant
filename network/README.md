@@ -1,3 +1,5 @@
+Run agent_complex_parallel_new.py with the appropriate constants/variables:
+
 Constants: 
 N=10 agents, who alternate speaker/listener roles
 phi = {informative: 1, arg+: 0.05, arg-: 0.05}
