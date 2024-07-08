@@ -7,6 +7,14 @@ import multiprocessing
 import itertools
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+
+def softmax_dataframe(df):
+    df = df.fillna(0)  # Replace NaN values with zeros
+    softmax_values = np.exp(df.values) / np.sum(np.exp(df.values), axis=1, keepdims=True)
+    softmax_df = pd.DataFrame(softmax_values, index=df.index, columns=df.columns)
+    return softmax_df
+    
+
 def generate_simplex_combinations(step=0.1):
     base_combinations = []
     for inf in range(0, int(1/step) + 1):
@@ -54,7 +62,11 @@ def create_speaker_lookups(alpha):
             argumentativity = sentence_info.loc[sentence, 'argStr_expRate']
             if arg == -1:
                 argumentativity = 1 - argumentativity #flip the polarisation of the speaker's utilities 
-            df_short[sentence] = alpha*(np.log(df_short[sentence]) + phi * informativity + (1 - phi) * argumentativity) #main utility tradeoff 
+            r = alpha*(np.log(df_short[sentence]) + phi * informativity + (1 - phi) * argumentativity)
+            if softmax(r).isna().any():
+                print('NAN FOUND')
+                r= np.argwhere(r == np.amax(r))
+            df_short[sentence] = r
         return df_short
 
     SP1_LU  = create_speaker_lookup(setup, phi = 1)
@@ -134,7 +146,8 @@ class One_Way_Sim:
         plt.show()
 
     def check_for_convergence(self, round):
-        epsilon = 0.000005  # needs to be tweaked empirically
+
+        epsilon = 0.005  # needs to be tweaked empirically
         if abs(self.listener.diffs[round] - self.listener.diffs[round - 1]) < epsilon:
             return True
         else:
@@ -155,7 +168,7 @@ class One_Way_Sim:
         p_inf = round(self.arg_prop[0], 2)
         self.simID = f'{self.rate}_{self.alpha}_{p_inf}_{self.listener_type}'
         #record intra-sim, errors and belief at every round!!!
-        errors_by_round = pd.DataFrame(columns = ['Round', 'Belief', 'Error'], dtype=object)
+        errors_by_round = pd.DataFrame(columns = ['Round', 'Belief', 'Error', 'proportion','rate','alpha', 'listener_type', 'prop1', 'prop2', 'prop3'], dtype=object)
         #errors_by_round['Belief'] = errors_by_round['Belief'].astype(object)
 
         speaker_types = create_speaker_lookups(alpha = self.alpha) #create speaker/listener LU's here to control for alpha 
@@ -184,88 +197,56 @@ class One_Way_Sim:
                 state = observations[state_idx]
                 utterance = speaker.Speaker(state)
                 self.listener.update_belief_after_utterance(utterance)
-                #to-do: also try wrapping this as a full belief, not summed 
-                listener_belief = self.listener.get_belief()
-                #data_df has KEY (SIMID): VALUES (round, belief, error)
-                #to-do replace this with a roundID - should it be unique? 
-                errors_by_round.at[round_id, 'Round'] = i
-                errors_by_round.at[round_id, 'Belief'] = listener_belief
+                if i > 1:
+                    if self.check_for_convergence(i):  # if converged, exit loop, print round number
+                        return lookup_df, errors_by_round
+
+            errors_by_round.at[round_id, 'proportion'] = self.arg_prop
+            errors_by_round.at[round_id, 'rate'] = self.rate
+            errors_by_round.at[round_id, 'alpha'] = self.alpha
+            errors_by_round.at[round_id, 'listener_type'] = self.listener_type
+            errors_by_round.at[round_id, 'prop1'] = self.arg_prop[0]
+            errors_by_round.at[round_id, 'prop2'] = self.arg_prop[1]
+            errors_by_round.at[round_id, 'prop3'] = self.arg_prop[2]
+            errors_by_round.at[round_id, 'Round'] = i
+            if np.isnan(self.listener.get_belief()).any(): #TODO find why is NaN even appearing??? 
+                errors_by_round.at[round_id, 'Belief'] = 0 #TODO fix this
+                errors_by_round.at[round_id, 'Error'] = 0
+                return lookup_df, errors_by_round
+            else:
+                errors_by_round.at[round_id, 'Belief'] = self.listener.get_belief()
                 errors_by_round.at[round_id, 'Error'] = self.get_mean_listener_error()
                 
 
-                if i > 1 and i % 100 == 0:
-                    if self.check_for_convergence(i):  # if converged, exit loop, print round number
-                        # print(f'Converged at round: {i} with final listener belief: {self.listener.get_mean_belief()}')
-                        return lookup_df, errors_by_round
+                
         return lookup_df, errors_by_round
         
 
-
-
-
 def main():
-    alpha_range = [1, 2, 4, 8, 16, 32, 64, 128]
+    alpha_range = [64, 128]
     proportions = generate_simplex_combinations()
-    listener_types = [0, 1]
-    rounds = 1000
+    listener_types = [0,1]
+    rounds = 100
     num_agents = 11
 
     data_frames = []
     lookup_frames = []
 
-    checkpoint_interval = 100  # Adjust this as needed
-    checkpoint_file = 'checkpoint.pkl'
 
-    # Load checkpoint if it exists
-    if os.path.exists(checkpoint_file):
-        checkpoint = pd.read_pickle(checkpoint_file)
-        start_index = checkpoint['start_index']
-        data_frames = checkpoint['data_frames']
-        lookup_frames = checkpoint['lookup_frames']
-    else:
-        start_index = 0
+    for listener_type in listener_types:  # x2
+        for rate in binomial_rates:  # x9
+            for alpha in alpha_range:  # x8
+                for i, prop in enumerate(proportions):  # x66
+                    lookup_frame, data_frame = run_simulation(num_agents, rounds, rate, prop, alpha, listener_type)
+                    data_frames.append(data_frame)
+                    lookup_frames.append(lookup_frame)
 
-    # Get the number of CPU cores
-    num_cores = multiprocessing.cpu_count()
-
-    futures = []
-    with ThreadPoolExecutor(max_workers=num_cores) as executor:
-        for listener_type in listener_types:  # x2
-            for rate in binomial_rates:  # x9
-                for alpha in alpha_range:  # x8
-                    for i, prop in enumerate(proportions):  # x66
-                        if i < start_index:
-                            continue
-                        futures.append(executor.submit(run_simulation, num_agents, rounds, rate, prop, alpha, listener_type))
-
-                        # Save checkpoint periodically
-                        if len(futures) % checkpoint_interval == 0:
-                            for future in as_completed(futures):
-                                lookup_frame, data_frame = future.result()
-                                data_frames.append(data_frame)
-                                lookup_frames.append(lookup_frame)
-
-                            checkpoint = {
-                                'start_index': i,
-                                'data_frames': data_frames,
-                                'lookup_frames': lookup_frames
-                            }
-                            pd.to_pickle(checkpoint, checkpoint_file)
-                            futures = []
-
-        for future in as_completed(futures):
-            lookup_frame, data_frame = future.result()
-            data_frames.append(data_frame)
-            lookup_frames.append(lookup_frame)
-
+            
     final_lookup = pd.concat(lookup_frames)
     final_data_frame = pd.concat(data_frames)  # 9504 DF simulations in total
-    final_data_frame.to_csv('final_data_frame_digraph.csv')
-    final_lookup.to_csv('final_lookup_digraph.csv')
+    final_data_frame.to_csv('ext_data_frame_digraph.csv')
+    final_lookup.to_csv('ext_lookup_digraph.csv')
 
-    # Clean up checkpoint
-    if os.path.exists(checkpoint_file):
-        os.remove(checkpoint_file)
 
 if __name__ == "__main__":
     main()
