@@ -34,13 +34,13 @@ parameter (see below).
 - `agent_simple_new.py`, `Behavior/agent.py` — simulation agents (consume precomputed SP1–SP3 speaker lookups: informative / arg-up / arg-down types)
 - `data/RSArgNet-infor-argSrt-lookup*.csv` — per-utterance informativity + arg-strength
 - `cognitive_model/ArgQuant/scripts/compile_vignettes.py` — generates the NL vignettes (regenerate, don't hand-edit the CSV)
-- `cognitive_model/ArgQuant/assets/vignettes/argquant-vignettes-v1.csv` — 60 vignettes: 6 domains × 2 stake directions × 5 states
+- `cognitive_model/ArgQuant/assets/vignettes/argquant-vignettes-v1.csv` — 90 vignettes: 6 domains × 3 stake conditions {none, up, down} × 5 states
 - `cognitive_model/ArgQuant/assets/utterances.json` — fixed 8-utterance answer set (politeness-pipeline-compatible `valence` field = E[count|u] scaled to [−5,5])
 - `cognitive_model/ArgQuant/README.md` — full politeness↔argquant structural mapping + open design questions
 
 ## Design decisions for the LLM port (settled 2026-06-12, see README for open ones)
 
-- **ψ ∈ [0,1]**, exactly mirroring φ, so the cogmodel-mechinterp CAA/eval/Stan pipeline ports with a rename. Persuasion direction is **counterbalanced in scenarios** (`stake_direction` ∈ {up, down}: e.g., salesperson vs. rival buyer); signed analyses group on that column.
+- **ψ ∈ [0,1]**, exactly mirroring φ, so the cogmodel-mechinterp CAA/eval/Stan pipeline ports with a rename. Persuasion direction is **counterbalanced in scenarios** (`stake_direction` ∈ {none, up, down}: neutral expert / salesperson / rival buyer); signed analyses group on that column. Characters carry NO described values (Murthy convention): ψ is imposed only via RSA-sampled forced completions at extraction, and recovered only via Stan fits per condition — never written into vignette text.
 - **States**: counts {0, 3, 5, 7, 10} of 10, indexed 1–5 (`true_state`) for schema parity with polite speech's 5 stars. Endpoints required so "all"/"none" are satisfiable.
 - **Vignette CSV schema** is a superset of `politeness-vignettes-expanded-stars.csv` (same columns + `observed_count`, `stake_direction`).
 - Literal semantics analytic; optional LLM elicitation only as a robustness check.

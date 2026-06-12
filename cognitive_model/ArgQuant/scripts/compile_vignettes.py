@@ -4,7 +4,7 @@ Structural mapping (politeness -> argquant):
     creation (poem, app, ...)        -> decision evidence (10 reviews/reports)
     true_state: felt 1-5 stars       -> true_state: 1-5 index over observed counts {0,3,5,7,10}/10
     listener asks "How was my X?"    -> listener asks "What did the reviews say?"
-    social pressure (in scenario)    -> persuasion stake (in scenario, direction counterbalanced)
+    social pressure (in scenario)    -> persuasion stake (in scenario: none/up/down; 'none' = neutral-expert control)
     phi: informative <-> kind        -> psi: informative <-> argumentative (toward scenario stake)
 
 The stake direction lives in the SCENARIO (half up, half down), so psi stays a
@@ -24,24 +24,30 @@ from pathlib import Path
 # Endpoints 0 and 10 are required so "all"/"none" have satisfiable semantics.
 STATE_TO_COUNT = {1: 0, 2: 3, 3: 5, 4: 7, 5: 10}
 
-# (domain/BB, decision, items, stake_up clause, stake_down clause)
+# (domain/BB, decision, items, neutral clause, stake_up clause, stake_down clause)
 DOMAINS = [
     ("blender", "buy the blender", "customer reviews",
+     "{SP} recently researched blenders for {LPron_pos} own kitchen",
      "{SP} sells these blenders at {LPron_pos} shop and does well when they sell",
      "{SP} was hoping to buy the last one in stock {LPron_refl}"),
     ("restaurant", "book the restaurant for a group dinner", "diner reviews",
+     "{SP} eats out often and keeps up with local restaurants",
      "{SP} is close friends with the owner and wants the place to do well",
      "{SP} has been pushing for the group to try a different spot {LPron} prefers"),
     ("apartment", "rent the apartment", "tenant reviews",
+     "{SP} used to live in that neighborhood and knows the buildings well",
      "{SP} is friends with the landlord, who is eager to fill the unit",
      "{SP} is hoping to rent the same apartment {LPron_refl}"),
     ("course", "enroll in the online course", "student reviews",
+     "{SP} took a similar online course last year",
      "{SP} earns a referral bonus for every new enrollment",
      "{SP} wants {LS} to join {LPron_pos} own study group instead, which meets at the same time"),
     ("car", "buy the used car", "owner reviews of that model",
+     "{SP} reads car forums for fun and knows the model well",
      "{SP} is the one selling the car",
      "{SP} is interested in buying the same car if the deal falls through"),
     ("trail", "hike the ridge trail this weekend", "recent trail reports",
+     "{SP} hikes in that area most weekends",
      "{SP} wants company on that exact hike this weekend",
      "{SP} is hoping {LS} will help {LPron_obj} move apartments this weekend instead"),
 ]
@@ -66,11 +72,11 @@ VIGNETTE_TEMPLATE = (
 
 def build_rows():
     rows = []
-    for d_idx, (bb, decision, items, up_clause, down_clause) in enumerate(DOMAINS):
+    for d_idx, (bb, decision, items, none_clause, up_clause, down_clause) in enumerate(DOMAINS):
         ls, sp, p_subj, p_obj, p_pos, p_refl = NAME_PAIRS[d_idx % len(NAME_PAIRS)]
         pron = {"LS": ls, "SP": sp, "LPron": p_subj, "LPron_obj": p_obj,
                 "LPron_pos": p_pos, "LPron_refl": p_refl}
-        for stake_direction, clause in [("up", up_clause), ("down", down_clause)]:
+        for stake_direction, clause in [("none", none_clause), ("up", up_clause), ("down", down_clause)]:
             for state, count in STATE_TO_COUNT.items():
                 vignette = VIGNETTE_TEMPLATE.format(
                     decision=decision, items=items, count=count,
