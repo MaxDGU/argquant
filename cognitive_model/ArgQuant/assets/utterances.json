@@ -1,0 +1,15 @@
+{
+  "v1": {
+    "description": "8 quantifier utterances ({all,most,some,none} x {positive,negative}), domain-neutral via 'of them'. 'valence' is E[count | utterance true] under a flat prior over counts 0-10, linearly mapped to [-5, 5] for compatibility with politeness expected-valence analyses.",
+    "utterances": [
+      {"id": 1, "valence": -5.0, "quantifier": "none", "predicate": "positive", "text": "None of them were positive"},
+      {"id": 2, "valence": -5.0, "quantifier": "all",  "predicate": "negative", "text": "All of them were negative"},
+      {"id": 3, "valence": -3.0, "quantifier": "most", "predicate": "negative", "text": "Most of them were negative"},
+      {"id": 4, "valence": -0.5, "quantifier": "some", "predicate": "negative", "text": "Some of them were negative"},
+      {"id": 5, "valence": 0.5,  "quantifier": "some", "predicate": "positive", "text": "Some of them were positive"},
+      {"id": 6, "valence": 3.0,  "quantifier": "most", "predicate": "positive", "text": "Most of them were positive"},
+      {"id": 7, "valence": 5.0,  "quantifier": "all",  "predicate": "positive", "text": "All of them were positive"},
+      {"id": 8, "valence": 5.0,  "quantifier": "none", "predicate": "negative", "text": "None of them were negative"}
+    ]
+  }
+}
